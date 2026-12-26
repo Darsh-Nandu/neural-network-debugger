@@ -1,17 +1,18 @@
 # Roadmap
 
-NNDbg ships fully-implemented, tested analysis planes rather than broad
-scaffolding. The order below follows the gaps in [COMPARISON.md](COMPARISON.md).
+What is done, what comes next, and what NNDbg will not do. The order follows the
+gaps found in the [comparison](COMPARISON.md) with other tools.
 
 ## Shipped in v0.3.0
 
 - **Foundation** — text inputs, batching, architecture adapters, composable
-  interventions, custom metrics, pluggable planes, saveable results, a CLI.
-- **New planes** — `lens` (logit and Jacobian lens) and `steering`.
+  interventions, custom metrics, plugins, saveable results, a CLI.
+- **New modules** — `lens` (logit and Jacobian lens) and `steering`.
 - **Train and use your own models** — sparse autoencoders, transcoders and custom
   models from one call; attach them as layers; edit, explain and attribute.
 - **Upgrades** — head patching, attribution patching, LEACE, probe controls,
   debiased CKA, held-out erasure accuracy.
+- **Coverage** — 13 model families tested on Python 3.10 to 3.13.
 
 ## Next: deeper training (v0.4)
 

@@ -46,7 +46,8 @@ All options are listed in `nndbg.TrainConfig`.
 
 **How much text?** Aim for 100 or more tokens per feature. NNDbg warns below 10.
 **How long?** Most of the time goes into running the network over your text. On an
-8-core laptop CPU, GPT-2 reads about 1,600 tokens per second; a GPU is much faster.
+8-core laptop CPU, GPT-2 reads about 1,600 tokens per second. Training on a GPU has not been
+tested yet.
 
 ## 2. Check it
 

@@ -46,7 +46,6 @@
     every analysis can read and edit; `mode="replace"` runs the network on it.
   - `inspector.fit()` trains any `ActivationModel` you define.
   - `inspector.generate()` with interventions and attached models in effect.
-  - `nndbg train-sae` on the command line.
 - **Patching** — `heads()`, `attribution_patching()`, `metric=`, `foil=`,
   `direction=`, and batched forward passes.
 - **`erasure.leace()`** — closed-form erasure (Belrose et al. 2023).
@@ -57,7 +56,12 @@
   `register_metric`, `register_plane` (and the `nndbg.planes` entry point),
   `register_architecture`, `pooling=` functions.
 - **Results** — `save()`, `to_dict()`, `load_result()`.
-- **CLI** — `nndbg summary | layers | lens | attribute | trace | planes`.
+- **CLI** — `nndbg summary | layers | lens | attribute | trace | planes | train-sae`.
+- **Tests** — 13 model families, from GPT-2 and Llama to BERT.
+- **Documentation** — new README, [usage guide](docs/GUIDE.md) covering every
+  module, [training guide](docs/TRAINING.md), [customization
+  guide](docs/EXTENDING.md), [worked example](examples/README.md) and
+  [comparison](docs/COMPARISON.md) with other tools.
 
 ## 0.2.0 — plane upgrades + three new planes
 

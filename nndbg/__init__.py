@@ -1,9 +1,9 @@
 """
-NNDbg — A diagnostic toolkit for neural networks.
+NNDbg — interpretability and debugging for PyTorch and Hugging Face models.
 
-Built around a single entrypoint, ``Inspector``, exposing focused analysis
-planes (lenses, probing, attribution, attention, activation patching,
-steering, sparse autoencoders, ...) for PyTorch and HuggingFace models.
+Everything starts from ``Inspector``, which gives access to the analysis
+modules (lens, patching, steering, probing, attribution, sparse autoencoders,
+...), to live edits, and to training models of your own.
 """
 
 from nndbg._version import __version__

@@ -12,6 +12,7 @@ benchmarks. Versions of other tools are the ones seen on that date.
 | [Neuronpedia](https://www.neuronpedia.org), partner for Anthropic's releases | Hosted explorer for features, circuit graphs, [Jacobian lens](https://transformer-circuits.pub/2026/workspace/) readouts and [natural language autoencoders](https://www.anthropic.com/research/natural-language-autoencoders) |
 | [TransformerLens](https://transformerlensorg.github.io/TransformerLens/content/news/release-3.0.html) 3.0 | Uniform hooks over 48 architecture families, with an adapter system for new ones |
 | [nnsight](https://github.com/ndif-team/nnsight) | Reading and editing any module inside a `trace` block, including on very large hosted models |
+| [Captum](https://captum.ai) | Attribution methods for any PyTorch model |
 | [SAELens](https://pypi.org/project/sae-lens/) | Training, loading and evaluating sparse autoencoders, with many pre-trained ones |
 
 NNDbg's niche is different: one object, many ready-made analyses on any PyTorch
@@ -31,7 +32,7 @@ them inside the network. It ships no pre-trained ones.
 | Steering / persona vectors | – | yes | comparable |
 | Concept erasure | INLP | INLP and LEACE | comparable |
 | Custom interventions | whole-tensor replace only | composable; by position, neuron or head | nnsight and pyvene are more general |
-| Custom planes, metrics, architectures | – | yes, including pip-installable plugins | TransformerLens: architectures |
+| Custom analysis modules, metrics, architectures | – | yes, including pip-installable plugins | TransformerLens: architectures |
 | Text input, batching, padding | – | yes | comparable |
 | Command line | – | yes | circuit-tracer |
 | Training sparse autoencoders | basic: one token per text, no saving | top-k, BatchTopK, ReLU; streaming; dead-feature revival; checkpoints | SAELens has more variants and large-scale experience |

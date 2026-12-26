@@ -45,7 +45,9 @@ inspector.patching.causal_trace(clean, corrupted, metric="target_minus_mean")
 `ctx` holds `target`, `foil` and `reference` (the clean run's logits). You can
 also pass the function itself as `metric=`.
 
-## Add an analysis plane
+## Add an analysis module
+
+The API calls these modules *planes*:
 
 ```python
 class NormAnalyzer:
@@ -77,8 +79,9 @@ Subclass `nndbg.ActivationModel`, train it with `inspector.fit`, and use it with
 
 ## Support another architecture
 
-Common transformer families are detected. Check with `inspector.architecture`.
-For anything else, say where things are:
+GPT-2, GPT-NeoX, OPT, Llama, Mistral, Qwen, Gemma, Phi-3, BERT, RoBERTa and
+DistilBERT are detected. Check yours with `inspector.architecture`. For anything
+else, say where things are:
 
 ```python
 from nndbg import Architecture

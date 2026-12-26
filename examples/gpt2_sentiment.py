@@ -1,6 +1,6 @@
 """Worked example: where does GPT-2 small represent sentiment?
 
-Runs three planes on real data and writes the numbers to examples/results/:
+Runs three analyses on real data and writes the numbers to examples/results/:
   1. probing   - sentiment accuracy of a linear probe at every block
   2. erasure   - LEACE and INLP on the best layer, scored on held-out sentences
   3. patching  - causal trace of a factual prompt

@@ -1,6 +1,6 @@
 # Worked example: sentiment in GPT-2 small
 
-[`gpt2_sentiment.py`](gpt2_sentiment.py) runs three planes on real data and saves the numbers in [`results/gpt2_sentiment.json`](results/gpt2_sentiment.json). Everything below comes from one run (600 SST-2 sentences, balanced, seed 0, CPU).
+[`gpt2_sentiment.py`](gpt2_sentiment.py) runs three analyses on real data and saves the numbers in [`results/gpt2_sentiment.json`](results/gpt2_sentiment.json). Everything below comes from one run (600 SST-2 sentences, balanced, seed 0, CPU).
 
 **Probing.** A logistic regression probe, 5-fold cross-validated, at every block:
 

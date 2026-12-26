@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "nndbg"
 version = "0.3.0"
-description = "A diagnostic toolkit for neural networks: logit and Jacobian lenses, activation patching, steering, probing, attribution, attention, concept erasure, CKA geometry, neuron analysis and sparse autoencoders."
+description = "Interpretability and debugging toolkit for PyTorch and Hugging Face models: inspect, explain, intervene, and train sparse autoencoders."
 readme = "README.md"
 license = { file = "LICENSE.md" }
 requires-python = ">=3.10"
@@ -64,6 +64,8 @@ nndbg = "nndbg.cli:main"
 [project.urls]
 Homepage = "https://github.com/Darsh-Nandu/neural-network-debugger"
 Repository = "https://github.com/Darsh-Nandu/neural-network-debugger"
+Documentation = "https://github.com/Darsh-Nandu/neural-network-debugger/blob/main/docs/GUIDE.md"
+Changelog = "https://github.com/Darsh-Nandu/neural-network-debugger/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Darsh-Nandu/neural-network-debugger/issues"
 
 [tool.hatch.build.targets.wheel]

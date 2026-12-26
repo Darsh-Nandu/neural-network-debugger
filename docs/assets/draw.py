@@ -1,4 +1,4 @@
-"""Draw the README artwork: python docs/assets/draw.py
+"""Draw the artwork for the README and guides: python docs/assets/draw.py
 
 The numbers in figures.json come from GPT-2 small, measured with NNDbg. The
 banner's cells are its confidence at each layer (row) and token (column). Needs
@@ -144,49 +144,7 @@ def features():
     return 1280, 390, out
 
 
-def architecture():
-    """How a model, the inspector, the analyses and the results connect."""
-    out = [rect(0, 0, 1280, 452, NAVY, 16)]
-    top, height = 36, 312
-    middle = top + height / 2
-
-    def box(x, w, title, lines):
-        out.append(rect(x, top, w, height, PANEL, 10))
-        out.append(text(x + 24, top + 46, title, 25, WHITE, weight=700))
-        out.extend(text(x + 24, top + 92 + 34 * k, line, 20, SOFT) for k, line in enumerate(lines))
-
-    def arrow(x):
-        out.append(f'<path d="M{x + 8} {middle}h30m-10-9l10 9l-10 9" fill="none" stroke="{CORAL}" stroke-width="3.5" '
-                   'stroke-linecap="round" stroke-linejoin="round"/>')
-
-    box(32, 212, "Your model", ["PyTorch", "Hugging Face", "Any nn.Module"])
-    arrow(244)
-    box(290, 238, "Inspector", ["Finds the layers", "Reads activations", "Applies edits", "Runs generation"])
-    arrow(528)
-    box(574, 428, "Analyses", [])
-    groups = [
-        ("inspect", "Inspect", "predictions, concepts, neurons"),
-        ("explain", "Explain", "causal tracing, input attribution"),
-        ("intervene", "Intervene", "live edits, steering, concept erasure"),
-        ("train", "Train", "autoencoders, transcoders, custom"),
-    ]
-    for k, (icon, title, modules) in enumerate(groups):
-        y = top + 74 + 58 * k
-        out.append(
-            f'<g transform="translate(598 {y})" fill="none" stroke="{YELLOW}" stroke-width="2.6" '
-            f'stroke-linecap="round" stroke-linejoin="round">{ICONS[icon]}</g>'
-        )
-        out += [text(648, y + 15, title, 20, WHITE, weight=600), text(648, y + 37, modules, 18, SOFT)]
-    arrow(1002)
-    box(1048, 200, "Results", ["Charts", "JSON files", "HTML reports", "Python objects"])
-    y = top + height
-    out.append(f'<path d="M788 {y + 10}v32H138v-32m-9 10l9-10l9 10" fill="none" stroke="{CORAL}" stroke-width="3.5" '
-               'stroke-linecap="round" stroke-linejoin="round"/>')
-    out.append(text(463, y + 74, "Edits and trained models run inside the network", 20, WHITE, weight=500, anchor="middle"))
-    return 1280, 452, out
-
-
-for figure in (banner, lens, tracing, features, architecture):
+for figure in (banner, lens, tracing, features):
     width, height, parts = figure()
     with tempfile.NamedTemporaryFile("w", suffix=".svg") as source:
         source.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">' + "\n".join(parts) + "</svg>")

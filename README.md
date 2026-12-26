@@ -23,17 +23,17 @@
   <tr>
     <td width="33%" valign="top">
       <img alt="" src="docs/assets/icon-inspect.svg" width="32"><br>
-      <b><a href="docs/GUIDE.md#read-predictions-inputs-attention-and-concepts">Inspect</a></b><br>
+      <b><a href="docs/GUIDE.md#inspect">Inspect</a></b><br>
       Decode predictions, attention, neurons and concepts at every layer.
     </td>
     <td width="33%" valign="top">
       <img alt="" src="docs/assets/icon-explain.svg" width="32"><br>
-      <b><a href="docs/GUIDE.md#activation-patching--causal-tracing">Explain</a></b><br>
+      <b><a href="docs/GUIDE.md#explain">Explain</a></b><br>
       Trace an answer to the inputs, attention heads and layers that cause it.
     </td>
     <td width="33%" valign="top">
       <img alt="" src="docs/assets/icon-intervene.svg" width="32"><br>
-      <b><a href="docs/EXTENDING.md#edit-activations">Intervene</a></b><br>
+      <b><a href="docs/GUIDE.md#intervene">Intervene</a></b><br>
       Ablate, steer or replace any activation, even during generation.
     </td>
   </tr>
@@ -50,7 +50,7 @@
     </td>
     <td width="33%" valign="top">
       <img alt="" src="docs/assets/icon-automate.svg" width="32"><br>
-      <b><a href="#command-line">Automate</a></b><br>
+      <b><a href="docs/GUIDE.md#command-line">Automate</a></b><br>
       Run analyses from the terminal and save the results as JSON.
     </td>
   </tr>
@@ -93,105 +93,6 @@ result.save("lens.json")
 Each cell is the model's top prediction after that layer, and brighter cells are
 more confident. In the last column, GPT-2 considers Rome and London before it
 settles on **Paris** in layer 10.
-
-## How it works
-
-NNDbg attaches to a model you already have. It doesn't change your code or
-weights, and it removes every edit when you are done.
-
-<img alt="Architecture: your model connects to the Inspector, which feeds four groups of analyses (inspect, explain, intervene, train) that produce charts, JSON files, HTML reports and Python objects. Edits and trained models run back inside the network." src="docs/assets/architecture.svg" width="100%">
-
-## Core workflows
-
-### Causal tracing
-
-Find which layers and tokens produce an answer. NNDbg runs the model on a
-corrupted prompt, restores one original activation at a time, and measures how
-much of the original answer returns.
-
-```python
-trace = inspector.patching.causal_trace(
-    clean="The Brandenburg Gate is in the city of",
-    corrupted="The Golden Gate Bridge is in the city of",
-)
-trace.plot()
-```
-
-<img alt="Causal trace of GPT-2. In layers 0 to 5 the answer depends on the landmark's name. In layers 8 to 11 it has moved to the last token." src="docs/assets/tracing.svg" width="100%">
-
-### Model editing and steering
-
-Switch off, scale or replace any layer, position or neuron. Edits work in a
-single forward pass and throughout text generation.
-
-```python
-from nndbg import Scale, Zero
-
-with inspector.intervene({
-    "transformer.h.5.mlp": Zero(),
-    "transformer.h.8.attn": Scale(0.5),
-}):
-    inspector.generate("The capital of France is")
-```
-
-Steering goes further: it learns a direction from example sentences and pushes
-the model along it.
-
-```python
-sentiment = inspector.steering.fit(
-    positive=["I love this movie, it is wonderful", "What a fantastic, joyful day"],
-    negative=["I hate this movie, it is terrible", "What a horrible, miserable day"],
-    layer="transformer.h.6", pooling="mean",
-)
-inspector.steering.generate("The food was", sentiment, scale=-0.1, relative=True)
-```
-
-| Model | Completion of “The food was” |
-|:---|:---|
-| **GPT-2** | delicious, and the service was great. I ordered the chicken and the fries. |
-| **GPT-2, steered to negative** | so bad, I had to go to my house. |
-
-### Sparse autoencoders
-
-Train a sparse autoencoder on your own text to split a layer into readable
-features. Then attach it, and its features work like any other layer of the
-network.
-
-```python
-# Train and evaluate
-sae = inspector.sae.train(texts, layer=6, n_features=3072, steps=300)
-inspector.sae.evaluate(sae, held_out)
-inspector.sae.explain(sae, texts).to_html("features.html")
-
-# Attach, then find and edit the features behind a prediction
-inspector.attach(sae, "sae")
-inspector.sae.attribute("sae", "The capital of France is").show()
-with inspector.intervene({"sae": Zero(dims=[42])}):
-    inspector.generate("The capital of France is")
-```
-
-<img alt="A sparse autoencoder trained on GPT-2 layer 6: 97.3% of loss recovered, 70.1% of variance explained, 32 features active per token. Example features respond to names of people, forms of the word grow, and the word be after to." src="docs/assets/features.svg" width="100%">
-
-This autoencoder has 3,072 features and trained in about two minutes on a laptop
-CPU. Transcoders and your own model designs use the same workflow. NNDbg includes
-no pre-trained autoencoders: you train them on your own data.
-
-### Command line
-
-Run the common analyses without writing Python:
-
-```bash
-nndbg lens gpt2 "The Eiffel Tower is in the city of" --target " Paris" -o lens.png
-```
-
-| Command | Purpose |
-|:---|:---|
-| `nndbg summary` | Show a model's size and structure |
-| `nndbg layers` | List the layer names |
-| `nndbg lens` | Read the prediction at every layer |
-| `nndbg attribute` | Score each input token |
-| `nndbg trace` | Run a causal trace over layers and tokens, or over attention heads |
-| `nndbg train-sae` | Train a sparse autoencoder or transcoder from a text file or dataset |
 
 ## Analysis modules
 
