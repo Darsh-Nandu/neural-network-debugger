@@ -13,6 +13,21 @@
   [0.026, 0.044, 0.903, 0.994, 0.166, 0.199, 0.19, 0.253, 0.356, 0.183],
   [0.014, 0.047, 0.996, 0.97, 0.094, 0.131, 0.24, 0.115, 0.185, 0.07]
  ],
+ "lens_tokens": ["The", "E", "iff", "el", "Tower", "is", "in", "the", "city", "of"],
+ "lens_guess": [
+  ["\\n", "E", "iff", "el", "Tower", "not", "the", "same", "scape", "the"],
+  ["the", "Z", "ness", "ter", "Tower", "not", "order", "same", "scape", "the"],
+  ["the", "leg", "ness", "ter", "Tower", "now", "order", "same", "scape", "the"],
+  ["the", "leg", "ness", "stra", "Tower", "also", "the", "same", "hall", "the"],
+  ["the", "leg", "ness", "horn", "Tower", "also", "front", "same", "scape", "the"],
+  ["the", "FP", "ler", "Tower", "Towers", "also", "the", "same", "scape", "the"],
+  ["the", "FP", "ler", "Tower", "Tower", "also", "front", "midst", "scape", "East"],
+  ["the", "FP", "ler", "Tower", "Tower", "located", "front", "midst", "centre", "Ing"],
+  ["the", "TS", "ler", "Tower", "Tower", "located", "front", "midst", "centre", "Rome"],
+  ["the", "FP", "el", "Tower", "tower", "located", "London", "midst", "centre", "London"],
+  ["the", "nerg", "el", "Tower", "is", "located", "the", "midst", "'s", "Paris"],
+  ["\\n", "-", "el", "Tower", "is", "a", "the", "middle", "centre", "Paris"]
+ ],
  "trace": {
   "tokens": ["The", "Brand", "enburg", "Gate", "is", "in", "the", "city", "of"],
   "recovery": [
@@ -93,5 +108,10 @@
     [" .", 0.0]
    ]
   }
- ]
+ ],
+ "sae": {
+  "loss recovered": "97.3%",
+  "variance explained": "70.1%",
+  "features active per token": "32"
+ }
 }
