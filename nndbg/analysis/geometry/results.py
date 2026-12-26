@@ -5,9 +5,11 @@ from dataclasses import dataclass
 
 import torch
 
+from nndbg.core.results import Result
+
 
 @dataclass
-class GeometryResult:
+class GeometryResult(Result):
     """Pairwise linear CKA similarity between layers (or between two models).
 
     ``similarity[i, j]`` is the CKA score between ``row_layers[i]`` and
@@ -55,7 +57,7 @@ class GeometryResult:
 
 
 @dataclass
-class ProjectionResult:
+class ProjectionResult(Result):
     """PCA (or UMAP if installed) projection of a layer's activations."""
 
     coords: torch.Tensor               # (n_samples, n_components)

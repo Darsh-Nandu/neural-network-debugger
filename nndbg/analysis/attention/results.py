@@ -5,9 +5,11 @@ from dataclasses import dataclass
 
 import torch
 
+from nndbg.core.results import Result
+
 
 @dataclass
-class AttentionResult:
+class AttentionResult(Result):
     """Attention weights for one layer (``kind="heads"``), a cumulative
     attention-flow matrix (``kind="rollout"``), or per-head entropy
     (``kind="entropy"``)."""

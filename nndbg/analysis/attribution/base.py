@@ -13,6 +13,9 @@ from typing import TYPE_CHECKING
 import torch
 
 from nndbg.analysis.attribution.results import AttributionResult
+from nndbg.core.gradients import Tap
+from nndbg.core.inputs import ModelInput
+from nndbg.core.runtime import eval_mode, extract_logits, last_logits
 
 if TYPE_CHECKING:
     from nndbg.inspector import Inspector
@@ -29,9 +32,18 @@ class AttributionAnalyzer:
     differentiable. For other models, gradients are taken directly with
     respect to the input tensor.
 
+    Every method explains the same thing: ``target`` (a token as id or text, or
+    a class index), which defaults to the model's prediction on the *original*
+    input, or ``target_fn(logits)``, a function returning a scalar.
+
+    ``saliency`` and ``smoothgrad`` scores are magnitudes (>= 0).
+    ``gradient_x_input`` and ``integrated_gradients`` scores are signed:
+    negative means the position argued *against* the target. Pass
+    ``reduce="norm"`` for magnitudes instead.
+
     Example::
 
-        result = inspector.attribution.saliency(input_ids)
+        result = inspector.attribution.saliency("The capital of France is", target=" Paris")
         result.plot()
         inspector.attribution.integrated_gradients(input_ids).plot()
         inspector.attribution.smoothgrad(input_ids).plot()
@@ -42,93 +54,84 @@ class AttributionAnalyzer:
         self._inspector = inspector
 
     # ------------------------------------------------------------------
-    def saliency(
-        self, inputs: torch.Tensor, *, target=None, target_fn: TargetFn | None = None
-    ) -> AttributionResult:
+    def saliency(self, inputs, *, target=None, target_fn: TargetFn | None = None) -> AttributionResult:
         """Vanilla gradient saliency: ``||d(target)/d(input)||`` per position."""
-        embeds, mode = self._embed(inputs)
-        embeds = embeds.clone().requires_grad_(True)
-        logits = self._forward(embeds, mode)
-        target_value = self._select_target(logits, target, target_fn)
-        (grad,) = torch.autograd.grad(target_value, embeds)
-        scores = _position_scores(grad)
-        return AttributionResult(method="saliency", scores=scores.detach().cpu(), tokens=self._tokens(inputs))
+        run = _Run(self._inspector, inputs, target, target_fn)
+        return run.result("saliency", _position_scores(run.gradient(run.value), "norm"))
 
     def gradient_x_input(
-        self, inputs: torch.Tensor, *, target=None, target_fn: TargetFn | None = None
+        self, inputs, *, target=None, target_fn: TargetFn | None = None, reduce: str = "sum"
     ) -> AttributionResult:
-        """Gradient × input: element-wise product of the gradient and the
-        input embedding, a sign-aware refinement of vanilla saliency that
-        cancels out large gradients at near-zero embedding dimensions."""
-        embeds, mode = self._embed(inputs)
-        embeds_req = embeds.clone().requires_grad_(True)
-        logits = self._forward(embeds_req, mode)
-        target_value = self._select_target(logits, target, target_fn)
-        (grad,) = torch.autograd.grad(target_value, embeds_req)
-        gxi = grad * embeds.detach()
-        scores = _position_scores(gxi)
-        return AttributionResult(
-            method="gradient_x_input", scores=scores.detach().cpu(), tokens=self._tokens(inputs)
-        )
+        """Gradient × input: a first-order estimate of how much each position
+        contributed to the target, with its sign."""
+        run = _Run(self._inspector, inputs, target, target_fn)
+        return run.result("gradient_x_input", _position_scores(run.gradient(run.value) * run.value, reduce))
 
     def smoothgrad(
         self,
-        inputs: torch.Tensor,
+        inputs,
         *,
         target=None,
         target_fn: TargetFn | None = None,
         n_samples: int = 50,
         noise_std: float = 0.1,
+        seed: int | None = None,
     ) -> AttributionResult:
-        """SmoothGrad: average gradient magnitude over ``n_samples`` forward
-        passes with Gaussian noise added to the input embeddings.
+        """SmoothGrad: the gradient averaged over ``n_samples`` copies of the
+        input with Gaussian noise added, then reduced to a magnitude.
 
-        Reduces the visual noise of vanilla saliency by marginalising over
-        small input perturbations. Larger ``noise_std`` = more smoothing."""
-        embeds, mode = self._embed(inputs)
-        total_grad = torch.zeros_like(embeds)
-        for _ in range(n_samples):
-            noisy = (embeds + noise_std * torch.randn_like(embeds)).clone().requires_grad_(True)
-            logits = self._forward(noisy, mode)
-            target_value = self._select_target(logits, target, target_fn)
-            (grad,) = torch.autograd.grad(target_value, noisy)
-            total_grad = total_grad + grad.detach()
-        scores = _position_scores(total_grad / n_samples)
-        return AttributionResult(method="smoothgrad", scores=scores.cpu(), tokens=self._tokens(inputs))
+        Reduces the visual noise of vanilla saliency. Larger ``noise_std`` =
+        more smoothing. Set ``seed`` for a repeatable result."""
+        run = _Run(self._inspector, inputs, target, target_fn)
+        generator = None
+        if seed is not None:
+            generator = torch.Generator(device=run.value.device).manual_seed(seed)
+
+        def noisy(chunk: torch.Tensor) -> torch.Tensor:
+            shape = (len(chunk), *run.value.shape[1:])
+            noise = torch.randn(shape, generator=generator, device=run.value.device, dtype=run.value.dtype)
+            return run.value + noise_std * noise
+
+        grad = run.mean_gradient(n_samples, noisy)
+        return run.result("smoothgrad", _position_scores(grad, "norm"))
 
     def integrated_gradients(
         self,
-        inputs: torch.Tensor,
+        inputs,
         *,
         target=None,
         target_fn: TargetFn | None = None,
         steps: int = 50,
         baseline: torch.Tensor | None = None,
+        reduce: str = "sum",
     ) -> AttributionResult:
         """Integrated Gradients: average gradient along a straight-line path
         from a baseline (zeros, by default) to the actual input, scaled by
-        ``(input - baseline)``."""
-        embeds, mode = self._embed(inputs)
-        baseline = torch.zeros_like(embeds) if baseline is None else baseline
+        ``(input - baseline)``.
 
-        total_grad = torch.zeros_like(embeds)
-        for alpha in torch.linspace(0, 1, steps):
-            interp = (baseline + alpha * (embeds - baseline)).clone().requires_grad_(True)
-            logits = self._forward(interp, mode)
-            target_value = self._select_target(logits, target, target_fn)
-            (grad,) = torch.autograd.grad(target_value, interp)
-            total_grad = total_grad + grad
+        The signed scores add up to ``f(input) - f(baseline)``. The result's
+        ``convergence_delta`` is how far off that sum is; raise ``steps`` if
+        it is large compared to the scores."""
+        if steps < 1:
+            raise ValueError(f"steps must be at least 1, got {steps}")
+        run = _Run(self._inspector, inputs, target, target_fn)
+        start = torch.zeros_like(run.value) if baseline is None else baseline.to(run.value).expand_as(run.value)
+        path = run.value - start
 
-        avg_grad = total_grad / steps
-        attributions = (embeds - baseline) * avg_grad
-        scores = _position_scores(attributions)
-        return AttributionResult(
-            method="integrated_gradients", scores=scores.detach().cpu(), tokens=self._tokens(inputs)
-        )
+        def interpolate(chunk: torch.Tensor) -> torch.Tensor:
+            alpha = ((chunk + 0.5) / steps).to(run.value)  # midpoint rule
+            return start + alpha.view(-1, *[1] * (path.dim() - 1)) * path
+
+        attributions = path * run.mean_gradient(steps, interpolate)
+        with torch.no_grad():
+            expected = float(run.objective(run.value)) - float(run.objective(start))
+        result = run.result("integrated_gradients", _position_scores(attributions, reduce))
+        result.convergence_delta = float(attributions.sum()) - expected
+        return result
 
     def gradcam(
         self,
-        inputs: torch.Tensor,
+        inputs,
         *,
         layer: str,
         target=None,
@@ -136,77 +139,108 @@ class AttributionAnalyzer:
     ) -> AttributionResult:
         """Grad-CAM: gradient-weighted activation map at ``layer``,
         collapsed across the hidden dimension into a per-position score."""
-        inspector = self._inspector
-        inputs = inputs.to(inspector.device)
-
-        with inspector._hooks.capture([layer], detach=False, retain_grad=True) as cache:
-            output = inspector.model(inputs)
-        activation = cache[layer]
-        logits = self._extract_logits(output)
-        target_value = self._select_target(logits, target, target_fn)
-        target_value.backward()
-
-        grad = activation.grad
+        run = _Run(self._inspector, inputs, target, target_fn)
+        tap = Tap()
+        with torch.enable_grad(), self._inspector.intervene({layer: tap}):
+            value = run.objective_from_inputs()
+            if tap.value is None:
+                raise RuntimeError(f"Layer {layer!r} was not used in the forward pass.")
+            (grad,) = torch.autograd.grad(value, tap.value, allow_unused=True)
         if grad is None:
             raise RuntimeError(
                 f"No gradient reached layer {layer!r} — it may not lie on the path "
                 f"from the input to the selected target output."
             )
+        activation = tap.value.detach()
         if activation.dim() == 3:
             weights = grad.mean(dim=1, keepdim=True)  # global-avg-pool over positions
             cam = torch.relu((weights * activation).sum(dim=-1)).squeeze(0)
         else:
             cam = torch.relu(grad * activation).squeeze(0)
+        return run.result("gradcam", cam, layer=layer)
+
+
+class _Run:
+    """One input, its embedding, and the scalar being explained."""
+
+    def __init__(self, inspector: Inspector, inputs, target, target_fn: TargetFn | None) -> None:
+        self.inspector = inspector
+        self.target_fn = target_fn
+        self.batch = inspector.prepare(inputs)
+        if self.batch.value.shape[0] != 1:
+            raise ValueError(f"Attribution explains one example at a time, got a batch of {self.batch.value.shape[0]}.")
+
+        model = inspector.model
+        self.as_embeds = self.batch.is_tokens and hasattr(model, "get_input_embeddings")
+        if self.as_embeds:
+            with torch.no_grad():
+                self.value = model.get_input_embeddings()(self.batch.value)
+        else:
+            self.value = self.batch.value.detach().float()
+
+        # Fix the target now. Resolving it on each perturbed input instead
+        # would average gradients of different outputs.
+        self.target = None
+        if target_fn is None:
+            if target is None:
+                with torch.no_grad():
+                    self.target = int(self._last(self._logits(self.value))[0].argmax())
+            else:
+                self.target = inspector.token_id(target)
+
+    def _logits(self, value: torch.Tensor) -> torch.Tensor:
+        key = "inputs_embeds" if self.as_embeds else self.batch.key
+        batch = ModelInput(value, None, key, self.batch.extra)
+        if self.batch.mask is not None:
+            batch.mask = self.batch.mask.expand(len(value), -1)
+        with eval_mode(self.inspector.model):
+            return extract_logits(batch.run(self.inspector.model))
+
+    def _last(self, logits: torch.Tensor) -> torch.Tensor:
+        lengths = self.batch.lengths
+        return last_logits(logits, None if lengths is None else lengths.expand(len(logits)))
+
+    def _select(self, logits: torch.Tensor) -> torch.Tensor:
+        if self.target_fn is not None:
+            return self.target_fn(logits)
+        return self._last(logits)[:, self.target].sum()
+
+    def objective(self, value: torch.Tensor) -> torch.Tensor:
+        return self._select(self._logits(value))
+
+    def objective_from_inputs(self) -> torch.Tensor:
+        with eval_mode(self.inspector.model):
+            return self._select(extract_logits(self.batch.run(self.inspector.model)))
+
+    def gradient(self, value: torch.Tensor) -> torch.Tensor:
+        value = value.detach().clone().requires_grad_(True)
+        with torch.enable_grad():
+            return torch.autograd.grad(self.objective(value), value)[0]
+
+    def mean_gradient(self, n: int, make: Callable[[torch.Tensor], torch.Tensor]) -> torch.Tensor:
+        """Average gradient over ``n`` variants; ``make(indices)`` builds a batch."""
+        # A user's target_fn may look at row 0 only, so give it one row at a time.
+        size = 1 if self.target_fn is not None or self.batch.extra else self.inspector.config.batch_size
+        total = torch.zeros_like(self.value)
+        for start in range(0, n, size):
+            chunk = torch.arange(start, min(start + size, n), device=self.value.device)
+            total += self.gradient(make(chunk)).sum(dim=0, keepdim=True)
+        return total / n
+
+    def result(self, method: str, scores: torch.Tensor, layer: str | None = None) -> AttributionResult:
         return AttributionResult(
-            method="gradcam", scores=cam.detach().cpu(), tokens=self._tokens(inputs), layer=layer
+            method=method,
+            scores=scores.detach().float().cpu(),
+            tokens=self.inspector.token_labels(self.batch.value[0]),
+            layer=layer,
+            target=self.target,
         )
 
-    # ------------------------------------------------------------------
-    # Shared helpers
-    # ------------------------------------------------------------------
-    def _embed(self, inputs: torch.Tensor) -> tuple[torch.Tensor, str]:
-        model = self._inspector.model
-        inputs = inputs.to(self._inspector.device)
-        if inputs.dtype in (torch.long, torch.int) and hasattr(model, "get_input_embeddings"):
-            embed_layer = model.get_input_embeddings()
-            with torch.no_grad():
-                embeds = embed_layer(inputs)
-            return embeds, "inputs_embeds"
-        return inputs.clone().float(), "inputs"
 
-    def _forward(self, value: torch.Tensor, mode: str):
-        model = self._inspector.model
-        output = model(inputs_embeds=value) if mode == "inputs_embeds" else model(value)
-        return self._extract_logits(output)
-
-    @staticmethod
-    def _extract_logits(output):
-        return output.logits if hasattr(output, "logits") else output
-
-    @staticmethod
-    def _select_target(logits: torch.Tensor, target, target_fn: TargetFn | None):
-        if target_fn is not None:
-            return target_fn(logits)
-        if logits.dim() == 3:  # (batch, seq, vocab) — next-token prediction
-            logits = logits[:, -1, :]
-        if target is None:
-            target = int(logits.argmax(dim=-1)[0].item())
-        return logits[:, target].sum()
-
-    def _tokens(self, inputs: torch.Tensor) -> list[str] | None:
-        tokenizer = self._inspector.tokenizer
-        if tokenizer is None or inputs.dtype not in (torch.long, torch.int):
-            return None
-        ids = inputs[0].tolist() if inputs.dim() == 2 else inputs.tolist()
-        return tokenizer.convert_ids_to_tokens(ids)
-
-
-def _position_scores(grad: torch.Tensor) -> torch.Tensor:
-    """Collapse a gradient/attribution tensor to one score per position.
-
-    ``(batch, seq, hidden, ...)`` -> ``(seq,)`` via an L2 norm over every
-    trailing dim. ``(batch, features)`` -> ``(features,)`` via abs value.
-    """
-    if grad.dim() >= 3:
-        return grad.flatten(2).norm(dim=-1).squeeze(0)
-    return grad.abs().squeeze(0)
+def _position_scores(grad: torch.Tensor, reduce: str) -> torch.Tensor:
+    """Collapse ``(1, seq, hidden, ...)`` to one score per position, or
+    ``(1, features)`` to one per feature: signed ``"sum"`` or L2 ``"norm"``."""
+    if reduce not in ("sum", "norm"):
+        raise ValueError(f"reduce must be 'sum' or 'norm', got {reduce!r}")
+    flat = grad.flatten(2)[0] if grad.dim() >= 3 else grad[0].unsqueeze(-1)
+    return flat.sum(dim=-1) if reduce == "sum" else flat.norm(dim=-1)

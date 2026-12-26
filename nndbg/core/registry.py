@@ -40,6 +40,14 @@ class LayerRegistry:
     def names(self) -> list[str]:
         return list(self._modules.keys())
 
+    def runnable(self) -> list[str]:
+        """Layer names that can produce an output. Containers such as
+        ``nn.ModuleList`` are never called, so hooks on them never fire."""
+        return [
+            name for name, mod in self._modules.items()
+            if type(mod).forward is not nn.Module.forward
+        ]
+
     def find(self, pattern: str) -> list[str]:
         """Return layer names matching a regex pattern."""
         rx = re.compile(pattern)

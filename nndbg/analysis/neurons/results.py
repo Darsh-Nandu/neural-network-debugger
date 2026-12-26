@@ -5,9 +5,11 @@ from dataclasses import dataclass, field
 
 import torch
 
+from nndbg.core.results import Result
+
 
 @dataclass
-class NeuronResult:
+class NeuronResult(Result):
     """Statistics about individual neurons (hidden-dim features) in a layer.
 
     Attributes:

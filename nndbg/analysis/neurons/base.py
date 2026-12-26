@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import torch
 
 from nndbg.analysis.neurons.results import NeuronResult
-from nndbg.core.collect import collect_activations
+from nndbg.core.collect import Pooling
 
 if TYPE_CHECKING:
     from nndbg.inspector import Inspector
@@ -50,7 +50,7 @@ class NeuronAnalyzer:
         dataset: Sequence[torch.Tensor],
         *,
         layer: str,
-        pooling: str = "last",
+        pooling: Pooling = "last",
         dead_threshold: float = 1e-2,
         top_k: int = 10,
     ) -> NeuronResult:
@@ -65,9 +65,7 @@ class NeuronAnalyzer:
                 neuron.
         """
         inspector = self._inspector
-        acts = collect_activations(
-            inspector.model, inspector._hooks, dataset, [layer], pooling=pooling, device=inspector.device
-        )
+        acts = inspector.collect(dataset, [layer], pooling=pooling)
         X = acts[layer].float().cpu()  # (n_examples, n_neurons)
 
         mean_act = X.mean(0)
@@ -98,7 +96,7 @@ class NeuronAnalyzer:
         dataset: Sequence[torch.Tensor],
         *,
         layer: str,
-        pooling: str = "last",
+        pooling: Pooling = "last",
         k: int = 10,
         neuron: int | None = None,
     ) -> NeuronResult:

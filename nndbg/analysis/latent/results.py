@@ -5,9 +5,11 @@ from dataclasses import dataclass
 
 import torch
 
+from nndbg.core.results import Result
+
 
 @dataclass
-class LatentResult:
+class LatentResult(Result):
     """A VAE's compressed view of a layer's activations: a low-dimensional
     latent coordinate plus a reconstruction error per example, which doubles
     as an anomaly/outlier score — examples the VAE struggles to reconstruct

@@ -1,66 +1,67 @@
-"""Result type for the concept-erasure (INLP) plane."""
+"""Result type for the concept-erasure plane."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import torch
 
+from nndbg.core.interventions import Project
+from nndbg.core.results import Result
+
 
 @dataclass
-class ErasureResult:
-    """Outcome of iterative null-space projection (INLP) concept erasure.
+class ErasureResult(Result):
+    """A fitted erasure: ``x -> projection @ (x - center) + center``.
 
-    ``projection`` is a ``(d, d)`` matrix P such that ``X @ P.T`` removes
-    the linearly-decodable signal for the target concept from a ``(n, d)``
-    activation matrix. ``accuracy_trace`` records the probe accuracy *before*
-    each projection step, so you can see how quickly the concept was erased.
+    For INLP, the traces hold probe accuracy *before* each projection step. For
+    LEACE they hold two values: before and after the erasure.
     """
 
     concept: str
     layer: str
-    projection: torch.Tensor      # (d, d) accumulated null-space projection
-    accuracy_trace: list[float]   # probe train-accuracy before each iteration
+    projection: torch.Tensor      # (d, d)
+    accuracy_trace: list[float]   # probe accuracy on the training examples
     n_iters: int                  # iterations actually executed
+    method: str = "inlp"
+    center: torch.Tensor | None = None
+    test_accuracy_trace: list[float] | None = None  # on held-out examples
+    chance: float | None = None   # accuracy of guessing the largest class
 
     def apply(self, activations: torch.Tensor) -> torch.Tensor:
-        """Project new activations through the learned erasure.
+        """Remove the concept from ``(..., d)`` activations of this layer."""
+        return self.edit()(activations.float())
 
-        Args:
-            activations: ``(n, d)`` tensor with the same hidden dimension as
-                the layer this erasure was trained on.
-        Returns:
-            ``(n, d)`` tensor with the concept direction(s) removed.
-        """
-        P = self.projection.float().to(activations.device)
-        return activations.float() @ P.T
+    def edit(self, positions=None) -> Project:
+        """This erasure as an intervention for ``inspector.intervene``."""
+        return Project(self.projection, self.center, positions=positions)
+
+    def _series(self) -> tuple[list, dict[str, list[float]], str, str]:
+        n = len(self.accuracy_trace)
+        series = {"training examples": self.accuracy_trace}
+        if self.test_accuracy_trace is not None:
+            series["held-out examples"] = self.test_accuracy_trace
+        if self.chance is not None:
+            series["chance"] = [self.chance] * n
+        x, xlabel = (["before", "after"], "") if self.method == "leace" else (list(range(n)), "directions removed")
+        return x, series, xlabel, f"{self.method.upper()} concept erasure — {self.concept!r} @ {self.layer}"
 
     def plot(self, ax=None):
         from nndbg.viz.plotting import line
 
-        return line(
-            list(range(1, len(self.accuracy_trace) + 1)),
-            {"probe accuracy": self.accuracy_trace},
-            title=f"INLP concept erasure — {self.concept!r} @ {self.layer}",
-            xlabel="iteration",
-            ylabel="probe train accuracy",
-            ax=ax,
-        )
+        x, series, xlabel, title = self._series()
+        return line(x, series, title=title, xlabel=xlabel, ylabel="probe accuracy", ax=ax)
 
     def plotly(self):
         from nndbg.viz.plotly_backend import line
 
-        return line(
-            list(range(1, len(self.accuracy_trace) + 1)),
-            {"probe accuracy": self.accuracy_trace},
-            title=f"INLP concept erasure — {self.concept!r} @ {self.layer}",
-            xlabel="iteration",
-            ylabel="probe train accuracy",
-        )
+        x, series, xlabel, title = self._series()
+        return line(x, series, title=title, xlabel=xlabel, ylabel="probe accuracy")
 
     def __repr__(self) -> str:
-        final = self.accuracy_trace[-1] if self.accuracy_trace else float("nan")
-        initial = self.accuracy_trace[0] if self.accuracy_trace else float("nan")
+        trace = self.test_accuracy_trace or self.accuracy_trace
+        kind = "held-out" if self.test_accuracy_trace else "train"
+        change = f"{trace[0]:.3f} -> {trace[-1]:.3f}" if trace else "n/a"
         return (
-            f"ErasureResult(concept={self.concept!r}, layer={self.layer!r}, "
-            f"iters={self.n_iters}, accuracy={initial:.3f} -> {final:.3f})"
+            f"ErasureResult(concept={self.concept!r}, method={self.method!r}, layer={self.layer!r}, "
+            f"iters={self.n_iters}, {kind} accuracy {change})"
         )

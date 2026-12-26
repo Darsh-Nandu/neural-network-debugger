@@ -14,20 +14,23 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from nndbg.analysis.latent.results import LatentResult
-from nndbg.core.collect import collect_activations
+from nndbg.core.collect import Pooling
+from nndbg.training.model import ActivationModel
+from nndbg.training.trainer import fit
 
 if TYPE_CHECKING:
     from nndbg.inspector import Inspector
 
 
-class ActivationVAE(nn.Module):
+class ActivationVAE(ActivationModel):
     """A small variational autoencoder over activation vectors:
     ``input_dim -> hidden_dim -> latent_dim`` (encoder, with a
     reparameterized Gaussian bottleneck) and the mirrored decoder.
     """
 
-    def __init__(self, input_dim: int, latent_dim: int = 2, hidden_dim: int = 64) -> None:
-        super().__init__()
+    def __init__(self, input_dim: int, latent_dim: int = 2, hidden_dim: int = 64, kl_weight: float = 1e-3) -> None:
+        super().__init__(input_dim=input_dim, latent_dim=latent_dim, hidden_dim=hidden_dim, kl_weight=kl_weight)
+        self.kl_weight = kl_weight
         self.encoder_hidden = nn.Linear(input_dim, hidden_dim)
         self.encoder_mu = nn.Linear(hidden_dim, latent_dim)
         self.encoder_logvar = nn.Linear(hidden_dim, latent_dim)
@@ -58,6 +61,14 @@ class ActivationVAE(nn.Module):
         kl = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
         return recon_loss + kl_weight * kl
 
+    def features_of(self, x):
+        mean = self.encode(x)[0].clone()
+        mean[:, : self._skipped(x)] = 0
+        return mean
+
+    def training_loss(self, x, y):
+        return self.loss(x, *self(x), self.kl_weight), {}
+
 
 class LatentAnalyzer:
     """Example::
@@ -79,44 +90,26 @@ class LatentAnalyzer:
         layer: str,
         latent_dim: int = 2,
         hidden_dim: int = 64,
-        pooling: str = "last",
+        pooling: Pooling = "last",
         epochs: int = 50,
         lr: float = 1e-3,
         kl_weight: float = 1e-3,
         batch_size: int = 32,
+        **options,
     ) -> ActivationVAE:
         """Train a VAE on ``layer``'s activations, collected across every
         example in ``dataset``. Registers the trained VAE so a later
-        ``encode(..., layer=layer)`` call can reuse it."""
-        from torch.utils.data import DataLoader, TensorDataset
+        ``encode(..., layer=layer)`` call can reuse it. Keep it for later with
+        ``vae.save(path)`` and ``ActivationVAE.load(path)``. ``options`` are
+        fields of :class:`~nndbg.TrainConfig`."""
+        def build(input_dim: int, _: int) -> ActivationVAE:
+            return ActivationVAE(input_dim, latent_dim=latent_dim, hidden_dim=hidden_dim, kl_weight=kl_weight)
 
-        inspector = self._inspector
-        activations = collect_activations(
-            inspector.model, inspector._hooks, dataset, [layer], pooling=pooling, device=inspector.device
+        if "steps" not in options:
+            options["epochs"] = epochs
+        vae = fit(
+            self._inspector, build, dataset, layer=layer, pooling=pooling, lr=lr, batch_size=batch_size, **options
         )
-        X = activations[layer].float()
-        input_dim = X.shape[-1]
-
-        vae = ActivationVAE(input_dim, latent_dim=latent_dim, hidden_dim=hidden_dim).to(inspector.device)
-        optimizer = torch.optim.Adam(vae.parameters(), lr=lr)
-        loader = DataLoader(TensorDataset(X), batch_size=min(batch_size, len(X)), shuffle=True)
-
-        loss_history: list[float] = []
-        vae.train()
-        for _ in range(epochs):
-            total_loss = 0.0
-            for (batch,) in loader:
-                batch = batch.to(inspector.device)
-                reconstruction, mu, logvar = vae(batch)
-                loss = vae.loss(batch, reconstruction, mu, logvar, kl_weight)
-                optimizer.zero_grad()
-                loss.backward()
-                optimizer.step()
-                total_loss += loss.item()
-            loss_history.append(total_loss / len(loader))
-
-        vae.eval()
-        vae.loss_history = loss_history
         self._trained[layer] = vae
         return vae
 
@@ -126,7 +119,7 @@ class LatentAnalyzer:
         *,
         layer: str,
         vae: ActivationVAE | None = None,
-        pooling: str = "last",
+        pooling: Pooling = "last",
         labels: list | None = None,
     ) -> LatentResult:
         """Encode ``dataset`` through a (trained) VAE: the deterministic
@@ -141,9 +134,7 @@ class LatentAnalyzer:
             vae = self._trained[layer]
 
         inspector = self._inspector
-        activations = collect_activations(
-            inspector.model, inspector._hooks, dataset, [layer], pooling=pooling, device=inspector.device
-        )
+        activations = inspector.collect(dataset, [layer], pooling=pooling)
         X = activations[layer].float().to(inspector.device)
 
         vae.eval()

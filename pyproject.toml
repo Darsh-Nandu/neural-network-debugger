@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nndbg"
-version = "0.2.0"
-description = "A focused, practical toolkit for diagnosing and interpreting neural networks: probing, attribution, attention, activation patching, sparse autoencoders, VAE latent analysis, CKA geometry, neuron analysis, and concept erasure."
+version = "0.3.0"
+description = "A diagnostic toolkit for neural networks: logit and Jacobian lenses, activation patching, steering, probing, attribution, attention, concept erasure, CKA geometry, neuron analysis and sparse autoencoders."
 readme = "README.md"
 license = { file = "LICENSE.md" }
 requires-python = ">=3.10"
@@ -58,6 +58,9 @@ all = [
   "nndbg[plotly,dev]",
 ]
 
+[project.scripts]
+nndbg = "nndbg.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/Darsh-Nandu/neural-network-debugger"
 Repository = "https://github.com/Darsh-Nandu/neural-network-debugger"
@@ -76,10 +79,12 @@ ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 # X/Y are standard matrix names in ML; F = torch.nn.functional; P = projection matrix.
+"nndbg/analysis/sae/model.py" = ["N812"]
 "nndbg/analysis/**/base.py" = ["N803", "N806", "N812"]
 "nndbg/analysis/**/results.py" = ["N806"]
 # umap import: PLC0415 = import-outside-top-level (intentional lazy optional dep)
 "nndbg/analysis/geometry/base.py" = ["N803", "N806", "N812", "PLC0415"]
+"tests/**" = ["N806"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

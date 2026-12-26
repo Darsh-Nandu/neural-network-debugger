@@ -15,26 +15,31 @@ representations of different layers (or different models) are.
 
 | `inspector.<plane>` | Answers | Method |
 |---|---|---|
-| `probing` | Where is concept X encoded? | cross-validated linear / SVM / MLP probes |
+| `lens` | What would each layer predict? | logit lens, Jacobian lens (experimental) |
+| `patching` | What causally produces a behaviour? | causal tracing, head patching, attribution patching, mean ablation |
+| `steering` | Can I push the model towards a behaviour? | contrastive steering vectors |
+| `probing` | Where is concept X encoded? | cross-validated linear / SVM / MLP probes, with controls |
 | `attribution` | Which inputs caused this output? | saliency, gradient×input, SmoothGrad, IG, Grad-CAM |
 | `attention` | What does each head attend to? | per-head heatmaps, rollout, entropy |
-| `patching` | Which layers causally produce a behaviour? | causal tracing, mean ablation |
-| `sae` | What sparse features does a layer learn? | sparse autoencoder (ReLU or top-k) |
-| `latent` | Where do activations sit in a compressed space? | VAE latent space + anomaly detection |
-| `geometry` | How similar are layers to each other (or to another model)? | linear CKA, PCA, UMAP |
+| `erasure` | How do I remove a concept from representations? | LEACE, INLP |
+| `geometry` | How similar are layers to each other (or to another model)? | debiased linear CKA, PCA, UMAP |
 | `neurons` | What is each neuron doing? | dead neurons, top examples, kurtosis |
-| `erasure` | How do I remove a concept from representations? | INLP null-space projection |
+| `sae` | What features does a layer use? | train, attach and edit sparse autoencoders and transcoders |
+| `latent` | Where do activations sit in a compressed space? | VAE latent space + anomaly detection |
 
-Every result is a plain dataclass with a `.plot()` method (matplotlib,
-zero-config) and an optional `.plotly()` method if you have `plotly` installed.
+Every result is a plain dataclass with `.plot()` (matplotlib), `.plotly()`
+(interactive, optional), `.save("result.json")` and `nndbg.load_result(...)`.
+
+Metrics, interventions, trainable models, architectures and whole planes are pluggable:
+see [docs/EXTENDING.md](docs/EXTENDING.md). For how NNDbg compares with
+circuit-tracer, TransformerLens, SAELens and others, see
+[docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## Installation
 
 ```bash
-pip install nndbg
-
-# with interactive Plotly figures
-pip install nndbg[plotly]
+git clone https://github.com/Darsh-Nandu/neural-network-debugger
+pip install -e "neural-network-debugger[plotly]"   # plotly is optional
 ```
 
 ## Quick start
@@ -48,69 +53,96 @@ tokenizer = AutoTokenizer.from_pretrained("gpt2")
 inspector = Inspector(model, tokenizer)
 
 inspector.summary()          # model + all available planes
-inspector.layers()[:5]       # every layer name you can pass to any plane
+
+# Lens — at which layer does the answer appear?
+inspector.lens.logit("The Eiffel Tower is in the city of", target=" Paris").plot()
 
 # Attribution — which input tokens drove the prediction?
-input_ids = tokenizer("The capital of France is", return_tensors="pt").input_ids
-inspector.attribution.saliency(input_ids).plot()
-inspector.attribution.smoothgrad(input_ids).plot()   # noise-averaged saliency
+inspector.attribution.integrated_gradients("The capital of France is").plot()
 
-# Attention — what does head 0 of layer 0 attend to?
-inspector.attention.heads(input_ids, layer=0).plot()
-inspector.attention.rollout(input_ids).plot()         # cumulative information flow
+# Attention — what does each head of layer 0 attend to?
+inspector.attention.heads("The capital of France is", layer=0).plot()
 
 # Probing — is sentiment decodable, and from which layer?
 dataset = [
-    (tokenizer(text, return_tensors="pt").input_ids, label)
-    for text, label in [
-        ("I love this movie", 1), ("I hate this movie", 0),
-        ("This is wonderful", 1), ("This is terrible", 0),
-    ]
+    ("I love this movie", 1), ("I hate this movie", 0),
+    ("This is wonderful", 1), ("This is terrible", 0),
 ]
-inspector.probing.fit(dataset, concept="sentiment").plot()
-inspector.probing.fit(dataset, concept="sentiment", method="svm").plot()
+inspector.probing.fit(dataset, concept="sentiment", control=True).plot()
 ```
 
-Any plain `nn.Module` works too — `tokenizer` is optional and only needed
-for token-level labeling.
+Inputs can be text, token ids or a tokenizer's output. Any plain `nn.Module`
+works too; `tokenizer` is only needed for text.
+
+![Logit lens on GPT-2](examples/results/logit_lens.png)
+
+### Command line
+
+```bash
+nndbg lens gpt2 "The Eiffel Tower is in the city of" --target " Paris" -o lens.png
+nndbg attribute gpt2 "The capital of France is"
+nndbg trace gpt2 "The Brandenburg Gate is in the city of" "The Golden Gate Bridge is in the city of" --by head -o heads.json
+```
 
 ### Activation patching / causal tracing
 
 ```python
-clean = tokenizer("The Brandenburg Gate is in the city of", return_tensors="pt").input_ids
-corrupted = tokenizer("The Golden Gate Bridge is in the city of", return_tensors="pt").input_ids
+clean = "The Brandenburg Gate is in the city of"
+corrupted = "The Golden Gate Bridge is in the city of"   # same number of tokens
 
-# Causal trace: which (layer, position) recovers the clean prediction?
-result = inspector.patching.causal_trace(
-    clean, corrupted, layers=inspector.find_layers(r"h\.\d+$")
-)
-result.plot()  # (layer × position) logit-recovery heatmap
+# Which (layer, position) recovers the clean prediction? Which heads?
+inspector.patching.causal_trace(clean, corrupted).plot()
+inspector.patching.heads(
+    clean, corrupted, target=" Berlin", foil=" San", metric="logit_diff"
+).plot()
+
+# Gradient approximation: scans everything at once, confirm with the exact method
+inspector.patching.attribution_patching(clean, corrupted).plot()
 
 # Mean ablation: which positions carry above-average information?
-corpus = [tokenizer(t, return_tensors="pt").input_ids for t in texts]
-inspector.patching.mean_ablation(clean, corpus).plot()
+inspector.patching.mean_ablation(clean, texts).plot()
 ```
 
-### Sparse autoencoders and VAE latent analysis
+### Steering
 
 ```python
-dataset = [tokenizer(t, return_tensors="pt").input_ids for t in texts]
-
-# Sparse feature decomposition (ReLU or exact top-k)
-inspector.sae.train(dataset, layer="transformer.h.6", n_features=512)
-inspector.sae.train(dataset, layer="transformer.h.6", n_features=512, activation="topk:32")
-inspector.sae.decompose(dataset, layer="transformer.h.6").plot()
-
-# Compressed latent space + reconstruction-error anomaly detection
-inspector.latent.train(dataset, layer="transformer.h.6", latent_dim=2)
-result = inspector.latent.encode(dataset, layer="transformer.h.6")
-result.plot()
-result.anomalies()  # indices of outlier examples
+vector = inspector.steering.fit(
+    positive=["I love this movie, it is wonderful", "What a fantastic, joyful day"],
+    negative=["I hate this movie, it is terrible", "What a horrible, miserable day"],
+    layer="transformer.h.6", name="positivity", pooling="mean",
+)
+inspector.steering.generate("The food was", vector, scale=0.1, relative=True)
+inspector.steering.sweep("The food was", vector, target=" good", foil=" bad", relative=True).plot()
 ```
+
+`relative=True` measures strength in units of the layer's activation norm. Keep
+it small: above about 0.2, GPT-2 starts to repeat itself.
+
+### Train sparse autoencoders, then use them
+
+```python
+from nndbg import Zero
+
+# Train on your own text: a list, a .txt file or a HuggingFace dataset
+sae = inspector.sae.train(texts, layer=6, n_features=3072, steps=300, checkpoint="sae.pt")
+inspector.sae.evaluate(sae, held_out)               # quality on unseen text
+inspector.sae.explain(sae, texts).to_html("features.html")
+
+# Attach it: its features become a layer of the network
+inspector.attach(sae, "sae")
+inspector.sae.attribute("sae", "The capital of France is").show()
+with inspector.intervene({"sae": Zero(dims=[42])}):
+    inspector.generate("Once upon a time")
+```
+
+Transcoders and models of your own design work the same way: see
+[docs/TRAINING.md](docs/TRAINING.md). NNDbg contains no pre-trained models.
 
 ### Representational geometry
 
 ```python
+dataset = texts   # a list of strings, or of token-id tensors
+
 # How similar are the layers to each other?
 layers = inspector.find_layers(r"h\.\d+$")
 inspector.geometry.layer_similarity(dataset, layers=layers).plot()
@@ -127,15 +159,16 @@ inspector.geometry.pca(dataset, layer="transformer.h.6", labels=class_labels).pl
 
 ```python
 # Dead neurons, top-activating examples, polysemanticity proxy
-result = inspector.neurons.stats(dataset, layer="transformer.h.6.mlp.c_fc")
+result = inspector.neurons.stats(dataset, layer="transformer.h.6.mlp.act", pooling="tokens")
 print(result)                          # NeuronResult(... dead=12/3072 ...)
 result.plot()                          # bar chart, dead neurons in red
 result.polysemantic_neurons()          # low-kurtosis (broadly-activating) indices
 
-# Remove a concept from a layer's representations (INLP)
-result = inspector.erasure.inlp(dataset, concept="sentiment", layer="transformer.h.4")
-result.plot()                          # probe accuracy decay over iterations
-erased = result.apply(some_activations)  # project new activations through erasure
+# Remove a concept from a layer's representations; labelled is [(text, label), ...]
+result = inspector.erasure.leace(labelled, concept="sentiment", layer="transformer.h.4")
+print(result)                          # held-out probe accuracy before -> after
+with inspector.intervene({result.layer: result.edit()}):
+    inspector.logits("I love this movie")   # the model runs without the concept
 ```
 
 ## Worked example: sentiment in GPT-2 small
@@ -148,12 +181,20 @@ erased = result.apply(some_activations)  # project new activations through erasu
 
 | Pooling | Block 0 | Best block | Accuracy at best | Block 11 |
 | :--- | :---: | :---: | :---: | :---: |
-| mean over tokens | 73.0% | 8 | 80.3% | 77.5% |
-| last token | 63.0% | 11 | 75.3% | 75.3% |
+| mean over tokens | 73.0% | 8 | 80.5% | 77.2% |
+| last token | 63.2% | 11 | 75.3% | 75.3% |
 
 Sentiment is easiest to read from the middle of the network when you average over the sentence, and it only reaches the last token in the final blocks.
 
-**Erasure.** INLP on block 8 removes one direction per iteration. The probe's training accuracy falls from 100% to 67.7% over 20 iterations, so the signal is spread over many directions, not one.
+**Erasure.** On block 8, scored on 120 sentences held out from the fit (chance is 50%):
+
+| | Held-out probe accuracy |
+| :--- | :---: |
+| before | 80.8% |
+| after LEACE (one direction) | 50.0% |
+| after INLP (19 directions) | 64.2% |
+
+LEACE removes everything a linear probe can use by editing a single direction. INLP removes many and still leaves some signal. Held-out scoring matters here: on its own training sentences the first probe reaches 100%, but it also reaches 100% on *shuffled* labels, where held-out accuracy is 50.8%.
 
 **Patching.** Clean prompt "The Brandenburg Gate is in the city of" (GPT-2 predicts " Berlin"), corrupted prompt "The Golden Gate Bridge is in the city of". Restoring the clean activation at block 9 on the last token recovers the " Berlin" logit fully (recovery 1.07). Early blocks matter at the landmark's name instead:
 
@@ -166,7 +207,7 @@ pip install -e . datasets
 python examples/gpt2_sentiment.py
 ```
 
-The saved run took about 35 minutes on an 8-core laptop CPU that was busy with other work. These numbers are for GPT-2 small on 600 sentences. They show the tool working on a real model and should not be read as a general claim about where sentiment lives.
+The saved run took about 4 minutes on an 8-core laptop CPU. These numbers are for GPT-2 small on 600 sentences. They show the tool working on a real model and should not be read as a general claim about where sentiment lives.
 
 ## Development
 

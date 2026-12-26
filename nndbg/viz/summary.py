@@ -3,22 +3,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nndbg.core.planes import planes
 from nndbg.utils.console import console
 
 if TYPE_CHECKING:
     from nndbg.inspector import Inspector
-
-_PLANES = [
-    ("probing", "Where is concept X encoded? - linear/SVM/MLP probes per layer"),
-    ("attribution", "Which inputs caused this output? - saliency / GxI / SmoothGrad / IG / GradCAM"),
-    ("attention", "What does each head attend to? - per-head heatmaps, rollout, entropy"),
-    ("patching", "Which layers causally produce a behaviour? - causal trace / mean ablation"),
-    ("sae", "What sparse features does this layer learn? - ReLU or top-k autoencoder"),
-    ("latent", "Where do activations sit in a compressed latent space? - VAE + anomaly"),
-    ("geometry", "How similar are layers to each other? - linear CKA, PCA, UMAP"),
-    ("neurons", "What is each neuron doing? - dead neurons, top examples, kurtosis"),
-    ("erasure", "Remove a concept from representations - INLP null-space projection"),
-]
 
 
 def print_summary(inspector: Inspector) -> None:
@@ -38,6 +27,6 @@ def print_summary(inspector: Inspector) -> None:
     table = Table(title="Analysis planes", show_lines=False)
     table.add_column("inspector.<plane>", style="header")
     table.add_column("answers")
-    for name, description in _PLANES:
-        table.add_row(name, description)
+    for plane in planes().values():
+        table.add_row(plane.name, plane.description)
     console.print(table)

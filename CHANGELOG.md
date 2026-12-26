@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.3.0 — correct, batched and customizable
+
+### Behaviour changes
+
+- `integrated_gradients` and `gradient_x_input` scores are now **signed** sums.
+  Pass `reduce="norm"` for the old magnitudes. `top_k()` ranks by magnitude.
+- CKA is **debiased** by default, so values are lower than before when there
+  are few examples. Pass `debiased=False` for the old numbers.
+- `erasure.inlp` fits on 80% of the examples and stops on accuracy over the
+  other 20%. Pass `holdout=0` for the old behaviour.
+- Without `layers=`, planes scan one layer per transformer block (this crashed
+  before). Plain PyTorch models still scan every layer.
+- Attribution raises on a batch of several examples instead of mixing them.
+- `collect_activations` returns CPU tensors.
+- `sae.train` learns from every token instead of the last one, defaults to
+  `topk:32`, and its `l1_coeff` has a new scale. `SparseAutoencoder.loss()` and
+  `renormalize_decoder()` are gone. SAE features are in normalized units.
+- `latent.train` uses the shared trainer, with learning-rate warmup and decay.
+
+### Fixed
+
+- Probing, patching and CKA crashed on HuggingFace models without `layers=`.
+- Integrated Gradients and SmoothGrad could average gradients of different
+  target tokens.
+- `mean_ablation` reported 0 for positions beyond the shortest dataset input.
+- Grad-CAM accumulated gradients into the model's parameters.
+- Dropout and batch-norm stayed in training mode during analysis.
+- The attention plane left the model on the slower `eager` backend.
+- `geometry.pca` and `umap` failed on CUDA.
+- Models loaded with `device_map` or quantization are no longer moved.
+
+### New
+
+- **`inspector.lens`** — logit lens, and an experimental Jacobian lens (Gurnee
+  et al. 2026).
+- **`inspector.steering`** — steering vectors: fit, generate, sweep.
+- **Train your own models and use them** ([guide](docs/TRAINING.md)):
+  - `sae.train()` rebuilt: learns from every token, streams any amount of text,
+    normalizes activations, revives dead features, saves checkpoints and
+    resumes. Top-k (new default), BatchTopK and ReLU.
+  - `sae.train_transcoder()`, `sae.evaluate()`, `sae.explain()` with an HTML
+    report, and `sae.attribute()`.
+  - `inspector.attach()` turns a trained model's features into a layer that
+    every analysis can read and edit; `mode="replace"` runs the network on it.
+  - `inspector.fit()` trains any `ActivationModel` you define.
+  - `inspector.generate()` with interventions and attached models in effect.
+  - `nndbg train-sae` on the command line.
+- **Patching** — `heads()`, `attribution_patching()`, `metric=`, `foil=`,
+  `direction=`, and batched forward passes.
+- **`erasure.leace()`** — closed-form erasure (Belrose et al. 2023).
+- **Probing** — shuffled-label `control=`, `standardize=`, custom classifiers.
+- **Text inputs** everywhere, with batching and padding
+  (`InspectorConfig(batch_size=...)`).
+- **Customization** — `inspector.intervene()` with composable edits,
+  `register_metric`, `register_plane` (and the `nndbg.planes` entry point),
+  `register_architecture`, `pooling=` functions.
+- **Results** — `save()`, `to_dict()`, `load_result()`.
+- **CLI** — `nndbg summary | layers | lens | attribute | trace | planes`.
+
 ## 0.2.0 — plane upgrades + three new planes
 
 ### Fixes / upgrades to existing planes

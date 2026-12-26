@@ -17,6 +17,12 @@ def _new_ax(ax, figsize=FIGSIZE):
     return fig, ax
 
 
+def _plain_text(text: str, limit: int = 12) -> str:
+    """Token text that is safe to draw: visible whitespace, no mathtext."""
+    text = str(text).replace("\n", "\\n").replace("$", r"\$").strip("Ġ▁ ") or "␣"
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def heatmap(
     matrix: np.ndarray,
     *,
@@ -28,10 +34,12 @@ def heatmap(
     cmap: str | None = None,
     diverging: bool = False,
     colorbar_label: str | None = None,
+    annotations: Sequence[Sequence[str]] | None = None,
     ax=None,
 ):
     """2D heatmap — attention matrices, patching recovery grids, SAE
-    activation grids, attribution-over-positions maps."""
+    activation grids, attribution-over-positions maps. ``annotations`` is a
+    grid of text drawn in the cells."""
     fig, ax = _new_ax(ax)
     matrix = np.asarray(matrix)
 
@@ -41,9 +49,17 @@ def heatmap(
     else:
         im = ax.imshow(matrix, cmap=cmap or HEATMAP_CMAP, aspect="auto")
 
+    if annotations is not None:
+        for i, row in enumerate(annotations):
+            for j, text in enumerate(row):
+                r, g, b, _ = im.cmap(im.norm(matrix[i, j]))
+                dark = 0.299 * r + 0.587 * g + 0.114 * b < 0.5
+                ax.text(j, i, _plain_text(text), ha="center", va="center", fontsize=7,
+                        color="white" if dark else "black")
+
     if xticklabels is not None:
         ax.set_xticks(range(len(xticklabels)))
-        ax.set_xticklabels(xticklabels, rotation=45, ha="right")
+        ax.set_xticklabels([_plain_text(t) for t in xticklabels], rotation=45, ha="right")
     if yticklabels is not None:
         ax.set_yticks(range(len(yticklabels)))
         ax.set_yticklabels(yticklabels)

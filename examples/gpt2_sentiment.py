@@ -2,7 +2,7 @@
 
 Runs three planes on real data and writes the numbers to examples/results/:
   1. probing   - sentiment accuracy of a linear probe at every block
-  2. erasure   - INLP on the best layer, to check the signal is linear
+  2. erasure   - LEACE and INLP on the best layer, scored on held-out sentences
   3. patching  - causal trace of a factual prompt
 
     pip install -e . datasets
@@ -96,6 +96,16 @@ def main() -> None:
         dataset, concept="sentiment", layer=best, pooling="mean", n_iters=20, max_iter=2000
     )
     print(f"inlp on {best}: {erased.n_iters} iterations", flush=True)
+    leace = inspector.erasure.leace(
+        dataset, concept="sentiment", layer=best, pooling="mean", max_iter=2000
+    )
+    # the same INLP on shuffled labels: what a probe can fit without any signal
+    labels = [label for _, label in dataset]
+    random.Random(args.seed).shuffle(labels)
+    shuffled = inspector.erasure.inlp(
+        [(ids, label) for (ids, _), label in zip(dataset, labels)],
+        concept="shuffled labels", layer=best, pooling="mean", n_iters=1, max_iter=2000,
+    )
 
     # 3. causal trace on a factual prompt
     clean = tokenizer(CLEAN, return_tensors="pt").input_ids
@@ -123,6 +133,14 @@ def main() -> None:
             "layer": best,
             "iterations": erased.n_iters,
             "train_accuracy_trace": [round(a, 4) for a in erased.accuracy_trace],
+            "held_out_accuracy_trace": [round(a, 4) for a in erased.test_accuracy_trace],
+            "shuffled_labels_train_accuracy": round(shuffled.accuracy_trace[0], 4),
+            "shuffled_labels_held_out_accuracy": round(shuffled.test_accuracy_trace[0], 4),
+        },
+        "leace": {
+            "layer": best,
+            "held_out_accuracy_before": round(leace.test_accuracy_trace[0], 4),
+            "held_out_accuracy_after": round(leace.test_accuracy_trace[1], 4),
         },
         "causal_trace": {
             "clean": CLEAN,

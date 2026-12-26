@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from nndbg.core.results import Result
+
 
 @dataclass
-class ProbeResult:
+class ProbeResult(Result):
     """Cross-validated probe accuracy for a concept, layer by layer."""
 
     concept: str
@@ -15,6 +17,8 @@ class ProbeResult:
     n_samples: int
     n_classes: int
     method: str = field(default="logistic")
+    chance: float | None = None  # accuracy of always guessing the largest class
+    control: list[float] | None = None  # accuracy on shuffled labels, per layer
 
     def best_layer(self) -> str:
         """Layer with the highest mean cross-validated accuracy."""
@@ -26,9 +30,14 @@ class ProbeResult:
     def plot(self, ax=None):
         from nndbg.viz.plotting import line
 
+        series = {self.concept: self.accuracy}
+        if self.control is not None:
+            series["shuffled labels"] = self.control
+        if self.chance is not None:
+            series["chance"] = [self.chance] * len(self.layers)
         return line(
             self.layers,
-            {self.concept: self.accuracy},
+            series,
             yerr={self.concept: self.std},
             title=f"Probe accuracy by layer — concept: {self.concept!r} ({self.method})",
             xlabel="layer",

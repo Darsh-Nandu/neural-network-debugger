@@ -1,36 +1,45 @@
 # Roadmap
 
 NNDbg ships fully-implemented, tested analysis planes rather than broad
-scaffolding. Each version ships what it ships completely.
+scaffolding. The order below follows the gaps in [COMPARISON.md](COMPARISON.md).
 
-## Shipped in v0.2.0 (new planes)
+## Shipped in v0.3.0
 
-- **Representation geometry** (`inspector.geometry`) — linear CKA between
-  layers, cross-model comparison, PCA and optional UMAP projections.
-- **Neuron-level analysis** (`inspector.neurons`) — dead-neuron detection,
-  top-activating examples, per-neuron kurtosis as a polysemanticity proxy.
-- **Concept erasure** (`inspector.erasure`) — INLP iterative null-space
-  projection; returns a projection matrix applicable to new activations.
+- **Foundation** — text inputs, batching, architecture adapters, composable
+  interventions, custom metrics, pluggable planes, saveable results, a CLI.
+- **New planes** — `lens` (logit and Jacobian lens) and `steering`.
+- **Train and use your own models** — sparse autoencoders, transcoders and custom
+  models from one call; attach them as layers; edit, explain and attribute.
+- **Upgrades** — head patching, attribution patching, LEACE, probe controls,
+  debiased CKA, held-out erasure accuracy.
 
-Also in v0.2.0 (upgrades):
-- Probing: `method="svm"` / `"mlp"` options.
-- Attribution: `gradient_x_input()` and `smoothgrad()`.
-- SAE: `activation="topk:<k>"` for exact sparsity.
-- Patching: `mean_ablation(clean, dataset)`.
+## Next: deeper training (v0.4)
 
-## Planned for v3
+- **Activation recordings** — run the network over a corpus once, keep the
+  activations on disk, and train many models on them. Running the network is
+  the slowest part of training on a CPU.
+- **Many layers at once** — train one model per layer in a single pass.
+- **More model types** — JumpReLU, crosscoders (features shared between layers or
+  between two models), tuned lens.
+- **Sweeps** — compare sizes and sparsity levels, and pick the best trade-off.
+- **Validate the Jacobian lens** at the paper's scale (1,000 prompts).
 
-- **CLI** — `nndbg summary <model>` and friends, for inspecting a model
-  without writing a script.
-- **Captum integration** — an opt-in `nndbg[captum]` extra wrapping
-  Captum's broader attribution method library (DeepLIFT, SHAP, ...) behind
-  the same `AttributionResult` interface as the native methods.
-- **LEACE concept erasure** — closed-form concept removal with better
-  theoretical guarantees than INLP for multiclass concepts.
+## Then: circuits and reports (v0.5)
+
+- **Feature circuits** — with transcoders you trained on several layers, trace
+  which features cause which, layer to layer.
+- **HTML reports** — `nndbg report <model>` collects several analyses into one
+  shareable, self-contained page.
+- **Model diffing** — which layers, heads and features did fine-tuning change?
+
+## Later
+
+- **Scale** — tested multi-GPU and quantized paths.
+- **Captum integration** — an opt-in `nndbg[captum]` extra behind the same
+  `AttributionResult` interface.
+- **Path patching, automated circuit discovery.**
 
 ## Explicitly out of scope
 
-- A persistent activation-storage backend (the original prototype used
-  DuckDB; activations live in memory / plain `torch.save` files — add a
-  backend only if a real workflow needs querying activations across runs,
-  not preemptively).
+- Shipping or loading pre-trained SAEs, transcoders or similar models. NNDbg
+  makes it easy to train and use your own.
