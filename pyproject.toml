@@ -91,14 +91,6 @@ replacement = 'href="https://github.com/Darsh-Nandu/neural-network-debugger/blob
 pattern = '\]\((?!https?://|#)'
 replacement = '](https://github.com/Darsh-Nandu/neural-network-debugger/blob/v$HFPR_VERSION/'
 
-[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
-pattern = 'pip install git\+https://github\.com/Darsh-Nandu/neural-network-debugger'
-replacement = 'pip install nndbg'
-
-[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
-pattern = '"nndbg\[plotly\] @ git\+https://github\.com/Darsh-Nandu/neural-network-debugger"'
-replacement = '"nndbg[plotly]"'
-
 [tool.ruff]
 line-length = 110
 target-version = "py310"

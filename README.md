@@ -59,13 +59,13 @@
 ## Installation
 
 ```bash
-pip install git+https://github.com/Darsh-Nandu/neural-network-debugger
+pip install nndbg
 ```
 
 For interactive Plotly charts, install the optional extra:
 
 ```bash
-pip install "nndbg[plotly] @ git+https://github.com/Darsh-Nandu/neural-network-debugger"
+pip install "nndbg[plotly]"
 ```
 
 **Requirements:** Python 3.10+, PyTorch 2.1+ and Transformers 4.40+.
