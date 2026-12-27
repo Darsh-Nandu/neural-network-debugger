@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="docs/GUIDE.md"><b>Documentation</b></a> &nbsp;•&nbsp;
-  <a href="#quickstart"><b>Quickstart</b></a> &nbsp;•&nbsp;
+  <a href="docs/GUIDE.md#setup"><b>Quickstart</b></a> &nbsp;•&nbsp;
   <a href="docs/TRAINING.md"><b>Training guide</b></a> &nbsp;•&nbsp;
   <a href="examples/README.md"><b>Examples</b></a> &nbsp;•&nbsp;
   <a href="CHANGELOG.md"><b>Changelog</b></a>
@@ -69,30 +69,6 @@ pip install "nndbg[plotly]"
 ```
 
 **Requirements:** Python 3.10+, PyTorch 2.1+ and Transformers 4.40+.
-
-## Quickstart
-
-Wrap a model in an `Inspector`, then run any analysis on it. This example reads
-GPT-2's prediction at every layer as it completes a sentence:
-
-```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from nndbg import Inspector
-
-model = AutoModelForCausalLM.from_pretrained("gpt2")
-tokenizer = AutoTokenizer.from_pretrained("gpt2")
-inspector = Inspector(model, tokenizer)
-
-result = inspector.lens.logit("The Eiffel Tower is in the city of", target=" Paris")
-result.plot()
-result.save("lens.json")
-```
-
-<img alt="GPT-2's top prediction at layers 5 to 11 for each token. At the last token it moves from 'the' through East, Ing, Rome and London to Paris in layers 10 and 11." src="docs/assets/lens.svg" width="100%">
-
-Each cell is the model's top prediction after that layer, and brighter cells are
-more confident. In the last column, GPT-2 considers Rome and London before it
-settles on **Paris** in layer 10.
 
 ## Analysis modules
 
