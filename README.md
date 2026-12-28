@@ -1,5 +1,5 @@
 <p align="center">
-  <img alt="NNDbg: interpretability and debugging for PyTorch and Hugging Face models" src="docs/assets/banner.svg" width="100%">
+  <img alt="NNDbg. Step through a neural network, layer by layer." src="docs/assets/banner.svg" width="100%">
 </p>
 
 <p align="center">

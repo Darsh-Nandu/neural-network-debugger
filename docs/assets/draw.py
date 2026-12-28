@@ -1,9 +1,9 @@
 """Draw the artwork for the README and guides: python docs/assets/draw.py
 
 The numbers in figures.json come from GPT-2 small, measured with NNDbg. The
-banner's cells are its confidence at each layer (row) and token (column). Needs
-Inkscape and the Inter and JetBrains Mono fonts, because text is converted to
-outlines so that it looks the same on every machine.
+banner has its own script, banner.py. Needs Inkscape and the Inter and JetBrains
+Mono fonts, because text is converted to outlines so that it looks the same on
+every machine.
 """
 import json
 import subprocess
@@ -17,7 +17,7 @@ SANS, MONO = "Inter", "JetBrainsMono Nerd Font"
 CHAR = 0.6  # width of a JetBrains Mono character, in ems
 
 NAVY, PANEL, WHITE, SOFT = "#121c40", "#1a2650", "#ffffff", "#a9b7e6"
-CORAL, YELLOW, RED = "#e8604c", "#ffc857", "#ff5a4f"
+CORAL, YELLOW = "#e8604c", "#ffc857"
 HEAT = ("#22316a", "#3451b8", CORAL, YELLOW)  # low to high; lightness rises steadily
 
 ICONS = {
@@ -55,21 +55,6 @@ def text(x, y, content, size, fill, *, font=SANS, weight=400, anchor="start", sp
 
 def rect(x, y, w, h, fill, r=3.0):
     return f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{r}" fill="{fill}"/>'
-
-
-def banner():
-    out = [rect(0, 0, 1280, 400, NAVY, 16)]
-    for i, row in enumerate(DATA["lens"]):
-        out += [rect(728 + 54 * j, 24 + 29.5 * i, 49, 25, heat(value), 5) for j, value in enumerate(row)]
-    # a stack of layers with a breakpoint on one of them
-    out += [rect(86, 113 + 17.5 * i, 53, 11, YELLOW if i == 2 else WHITE, 3) for i in range(4)]
-    out.append(f'<circle cx="69" cy="153.5" r="8" fill="{RED}"/>')
-    out += [
-        text(160, 177, "NNDbg", 90, WHITE, weight=700, spacing=-3),
-        text(62, 254, "Interpretability and debugging", 32, "#e3e9ff", weight=500, spacing=-0.4),
-        text(62, 297, "for PyTorch and Hugging Face models", 32, "#e3e9ff", weight=500, spacing=-0.4),
-    ]
-    return 1280, 400, out
 
 
 def lens():
@@ -144,7 +129,7 @@ def features():
     return 1280, 390, out
 
 
-for figure in (banner, lens, tracing, features):
+for figure in (lens, tracing, features):
     width, height, parts = figure()
     with tempfile.NamedTemporaryFile("w", suffix=".svg") as source:
         source.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">' + "\n".join(parts) + "</svg>")
